@@ -4,6 +4,7 @@ import { useGeolocation } from '@/composables/useGeolocation'
 import { useStationsStore } from '@/stores/stations'
 import MapView from '@/components/MapView.vue'
 import Controls from '@/components/Controls.vue'
+import LocationSearch from '@/components/LocationSearch.vue'
 import StationList from '@/components/StationList.vue'
 
 const { coords, status: geoStatus, error: geoError, request: requestLocation } = useGeolocation()
@@ -37,6 +38,7 @@ onMounted(() => {
 
     <div class="app-body">
       <aside class="sidebar">
+        <LocationSearch />
         <Controls />
         <StationList />
       </aside>
