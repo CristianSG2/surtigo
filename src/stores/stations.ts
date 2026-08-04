@@ -1,12 +1,16 @@
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { fetchAllStations } from '@/api/miteco'
+import { fetchAllChargers } from '@/api/dgt'
 import { haversineDistanceKm } from '@/utils/geo'
+import { powerCategory, type PowerCategory } from '@/types/charger'
 import type { Coordinates } from '@/composables/useGeolocation'
 import type { Station } from '@/types/station'
+import type { Charger } from '@/types/charger'
 import type { FuelType } from '@/types/fuel'
 
 export type SortBy = 'price' | 'distance'
+export type EnergyMode = 'fuel' | 'electric'
 
 export interface StationWithDistance {
   station: Station
@@ -14,25 +18,67 @@ export interface StationWithDistance {
   price: number
 }
 
+export interface ChargerWithDistance {
+  charger: Charger
+  distanceKm: number
+}
+
+/**
+ * Forma unificada que consumen el mapa y el listado con independencia del modo, para
+ * reutilizar la misma lógica de marcadores, selección y orden. El campo `kind`
+ * discrimina el payload específico de cada modo.
+ */
+export type MapPoint =
+  | {
+      kind: 'fuel'
+      id: string
+      name: string
+      lat: number
+      lng: number
+      distanceKm: number
+      station: Station
+      price: number
+    }
+  | {
+      kind: 'charger'
+      id: string
+      name: string
+      lat: number
+      lng: number
+      distanceKm: number
+      charger: Charger
+    }
+
 export const RADIUS_OPTIONS_KM = [5, 10, 20] as const
 
 export const useStationsStore = defineStore('stations', () => {
+  const mode = ref<EnergyMode>('fuel')
+
   const allStations = ref<Station[]>([])
+  const allChargers = ref<Charger[]>([])
+  const chargersLoaded = ref(false)
+
   const loading = ref(false)
   const error = ref<string | null>(null)
 
   /** Posición GPS real del usuario: solo se usa para dibujar el marcador "Tu ubicación". */
   const userLocation = ref<Coordinates | null>(null)
   /**
-   * Punto sobre el que se filtran/ordenan las estaciones. Puede venir del GPS, de una
-   * búsqueda por texto (Nominatim) o del botón "Buscar en esta zona".
+   * Punto sobre el que se filtran/ordenan los resultados. Compartido entre ambos modos:
+   * puede venir del GPS, de una búsqueda por texto (Nominatim) o de "Buscar en esta zona".
    */
   const searchCenter = ref<Coordinates | null>(null)
 
   const radiusKm = ref<number>(10)
-  const fuelType = ref<FuelType>('gasolina95')
   const sortBy = ref<SortBy>('distance')
   const selectedStationId = ref<string | null>(null)
+
+  // Filtros modo carburante
+  const fuelType = ref<FuelType>('gasolina95')
+
+  // Filtros modo eléctrico (multi-selección; conjunto vacío = sin filtrar)
+  const selectedConnectorTypes = ref<Set<string>>(new Set())
+  const selectedPowerCategories = ref<Set<PowerCategory>>(new Set())
 
   async function loadStations(): Promise<void> {
     loading.value = true
@@ -44,6 +90,29 @@ export const useStationsStore = defineStore('stations', () => {
     } finally {
       loading.value = false
     }
+  }
+
+  async function loadChargers(): Promise<void> {
+    if (chargersLoaded.value) return
+    loading.value = true
+    error.value = null
+    try {
+      allChargers.value = await fetchAllChargers()
+      chargersLoaded.value = true
+    } catch {
+      error.value = 'No se han podido cargar los puntos de recarga. Inténtalo de nuevo.'
+    } finally {
+      loading.value = false
+    }
+  }
+
+  function setMode(value: EnergyMode): void {
+    if (mode.value === value) return
+    mode.value = value
+    error.value = null
+    // Los puntos de recarga se cargan de forma diferida la primera vez que se entra en
+    // modo eléctrico, para no descargar ~3,3 MB a quien solo use gasolineras.
+    if (value === 'electric') void loadChargers()
   }
 
   function setUserLocationFromGeolocation(coords: Coordinates): void {
@@ -71,7 +140,22 @@ export const useStationsStore = defineStore('stations', () => {
     selectedStationId.value = id
   }
 
-  /** Estaciones con precio del carburante seleccionado dentro del radio, con su distancia. */
+  function toggleConnectorType(type: string): void {
+    const next = new Set(selectedConnectorTypes.value)
+    if (next.has(type)) next.delete(type)
+    else next.add(type)
+    selectedConnectorTypes.value = next
+  }
+
+  function togglePowerCategory(category: PowerCategory): void {
+    const next = new Set(selectedPowerCategories.value)
+    if (next.has(category)) next.delete(category)
+    else next.add(category)
+    selectedPowerCategories.value = next
+  }
+
+  // --- Modo carburante ---------------------------------------------------------------
+
   const stationsInRadius = computed<StationWithDistance[]>(() => {
     const center = searchCenter.value
     if (!center) return []
@@ -83,27 +167,12 @@ export const useStationsStore = defineStore('stations', () => {
       // anterior sin este campo todavía).
       if (price == null) continue
 
-      const distanceKm = haversineDistanceKm(
-        center.lat,
-        center.lng,
-        station.lat,
-        station.lng,
-      )
+      const distanceKm = haversineDistanceKm(center.lat, center.lng, station.lat, station.lng)
       if (distanceKm <= radiusKm.value) {
         result.push({ station, distanceKm, price })
       }
     }
     return result
-  })
-
-  const sortedStations = computed<StationWithDistance[]>(() => {
-    const list = [...stationsInRadius.value]
-    if (sortBy.value === 'price') {
-      list.sort((a, b) => a.price - b.price)
-    } else {
-      list.sort((a, b) => a.distanceKm - b.distanceKm)
-    }
-    return list
   })
 
   const cheapestStationId = computed<string | null>(() => {
@@ -113,19 +182,112 @@ export const useStationsStore = defineStore('stations', () => {
     ).station.id
   })
 
-  // Si la estación seleccionada deja de estar en el radio (cambio de zona, radio o
-  // combustible), se limpia la selección para no dejar un resaltado "fantasma".
-  watch(stationsInRadius, (list) => {
+  // --- Modo eléctrico ----------------------------------------------------------------
+
+  /** Puntos de recarga dentro del radio (sin aplicar filtros de conector/potencia). */
+  const chargersInRadius = computed<ChargerWithDistance[]>(() => {
+    const center = searchCenter.value
+    if (!center) return []
+
+    const result: ChargerWithDistance[] = []
+    for (const charger of allChargers.value) {
+      const distanceKm = haversineDistanceKm(center.lat, center.lng, charger.lat, charger.lng)
+      if (distanceKm <= radiusKm.value) {
+        result.push({ charger, distanceKm })
+      }
+    }
+    return result
+  })
+
+  /**
+   * Tipos de conector realmente presentes en el radio actual, ordenados por frecuencia.
+   * Se calcula sobre el radio (ignorando los filtros) para que las opciones no
+   * desaparezcan al seleccionarlas.
+   */
+  const availableConnectorTypes = computed<string[]>(() => {
+    const counts = new Map<string, number>()
+    for (const { charger } of chargersInRadius.value) {
+      for (const connector of charger.connectors) {
+        counts.set(connector.type, (counts.get(connector.type) ?? 0) + connector.count)
+      }
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([type]) => type)
+  })
+
+  const filteredChargersInRadius = computed<ChargerWithDistance[]>(() => {
+    const types = selectedConnectorTypes.value
+    const categories = selectedPowerCategories.value
+    if (types.size === 0 && categories.size === 0) return chargersInRadius.value
+
+    return chargersInRadius.value.filter(({ charger }) => {
+      const typeOk =
+        types.size === 0 || charger.connectors.some((c) => types.has(c.type))
+      const powerOk =
+        categories.size === 0 ||
+        charger.connectors.some((c) => {
+          const cat = powerCategory(c.powerKw)
+          return cat !== null && categories.has(cat)
+        })
+      return typeOk && powerOk
+    })
+  })
+
+  // --- Unificado (lo que consumen mapa y listado) ------------------------------------
+
+  const pointsInRadius = computed<MapPoint[]>(() => {
+    if (mode.value === 'fuel') {
+      return stationsInRadius.value.map(({ station, distanceKm, price }) => ({
+        kind: 'fuel' as const,
+        id: station.id,
+        name: station.name,
+        lat: station.lat,
+        lng: station.lng,
+        distanceKm,
+        station,
+        price,
+      }))
+    }
+    return filteredChargersInRadius.value.map(({ charger, distanceKm }) => ({
+      kind: 'charger' as const,
+      id: charger.id,
+      name: charger.name,
+      lat: charger.lat,
+      lng: charger.lng,
+      distanceKm,
+      charger,
+    }))
+  })
+
+  const sortedPoints = computed<MapPoint[]>(() => {
+    const list = [...pointsInRadius.value]
+    if (mode.value === 'fuel' && sortBy.value === 'price') {
+      list.sort((a, b) => (a as { price: number }).price - (b as { price: number }).price)
+    } else {
+      list.sort((a, b) => a.distanceKm - b.distanceKm)
+    }
+    return list
+  })
+
+  /** Solo tiene sentido en modo carburante; en eléctrico no hay "más barata". */
+  const cheapestPointId = computed<string | null>(() =>
+    mode.value === 'fuel' ? cheapestStationId.value : null,
+  )
+
+  // Si el punto seleccionado deja de estar en el radio (cambio de zona, radio, filtro o
+  // modo), se limpia la selección para no dejar un resaltado "fantasma".
+  watch(pointsInRadius, (list) => {
     if (
       selectedStationId.value &&
-      !list.some(({ station }) => station.id === selectedStationId.value)
+      !list.some((point) => point.id === selectedStationId.value)
     ) {
       selectedStationId.value = null
     }
   })
 
   return {
+    mode,
     allStations,
+    allChargers,
     loading,
     error,
     userLocation,
@@ -134,15 +296,25 @@ export const useStationsStore = defineStore('stations', () => {
     fuelType,
     sortBy,
     selectedStationId,
+    selectedConnectorTypes,
+    selectedPowerCategories,
     loadStations,
+    loadChargers,
+    setMode,
     setUserLocationFromGeolocation,
     setSearchCenter,
     setRadiusKm,
     setFuelType,
     setSortBy,
     selectStation,
+    toggleConnectorType,
+    togglePowerCategory,
     stationsInRadius,
-    sortedStations,
     cheapestStationId,
+    chargersInRadius,
+    availableConnectorTypes,
+    pointsInRadius,
+    sortedPoints,
+    cheapestPointId,
   }
 })

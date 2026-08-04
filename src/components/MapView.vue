@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import L from 'leaflet'
-import { useStationsStore } from '@/stores/stations'
+import { useStationsStore, type MapPoint } from '@/stores/stations'
 import { useColorScheme } from '@/composables/useColorScheme'
 import { haversineDistanceKm } from '@/utils/geo'
 import { FUEL_LABELS } from '@/types/fuel'
+import { connectorLabel, type Charger } from '@/types/charger'
 import type { Coordinates } from '@/composables/useGeolocation'
-import type { Station } from '@/types/station'
 
 const SPAIN_CENTER: [number, number] = [40.4168, -3.7038]
 const SEARCH_ZOOM = 13
@@ -39,6 +39,7 @@ const MARKER_PALETTE = {
   light: {
     default: '#1e66f5',
     cheapest: '#40a02b',
+    charger: '#179299',
     selected: '#df8e1d',
     userLocation: '#8839ef',
     stroke: '#eff1f5',
@@ -46,6 +47,7 @@ const MARKER_PALETTE = {
   dark: {
     default: '#89b4fa',
     cheapest: '#a6e3a1',
+    charger: '#94e2d5',
     selected: '#f9e2af',
     userLocation: '#cba6f7',
     stroke: '#11111b',
@@ -80,20 +82,37 @@ function escapeHtml(value: string): string {
   return div.innerHTML
 }
 
-function popupHtml(
-  station: Station,
-  price: number,
-  distanceKm: number,
-  isCheapest: boolean,
-): string {
-  const fuelLabel = FUEL_LABELS[store.fuelType]
+function connectorsHtml(charger: Charger): string {
+  if (charger.connectors.length === 0) return ''
+  const rows = charger.connectors
+    .map((c) => {
+      const power = c.powerKw !== null ? ` · ${c.powerKw} kW` : ''
+      const count = c.count > 1 ? ` ×${c.count}` : ''
+      return `<li>${escapeHtml(connectorLabel(c.type))}${power}${count}</li>`
+    })
+    .join('')
+  return `<ul class="station-popup__connectors">${rows}</ul>`
+}
+
+function pointPopupHtml(point: MapPoint, isCheapest: boolean): string {
+  if (point.kind === 'fuel') {
+    const fuelLabel = FUEL_LABELS[store.fuelType]
+    return `
+      <div class="station-popup">
+        ${isCheapest ? '<span class="station-popup__badge">Más barata</span>' : ''}
+        <strong>${escapeHtml(point.name)}</strong>
+        <div>${escapeHtml(point.station.address)}</div>
+        <div class="station-popup__price">${fuelLabel}: ${point.price.toFixed(3)} €/L</div>
+        <div class="station-popup__distance">${point.distanceKm.toFixed(1)} km</div>
+      </div>
+    `
+  }
   return `
     <div class="station-popup">
-      ${isCheapest ? '<span class="station-popup__badge">Más barata</span>' : ''}
-      <strong>${escapeHtml(station.name)}</strong>
-      <div>${escapeHtml(station.address)}</div>
-      <div class="station-popup__price">${fuelLabel}: ${price.toFixed(3)} €/L</div>
-      <div class="station-popup__distance">${distanceKm.toFixed(1)} km</div>
+      <strong>${escapeHtml(point.name)}</strong>
+      <div>${escapeHtml(point.charger.address)}</div>
+      ${connectorsHtml(point.charger)}
+      <div class="station-popup__distance">${point.distanceKm.toFixed(1)} km</div>
     </div>
   `
 }
@@ -130,11 +149,16 @@ function setTileLayer(value: 'light' | 'dark'): void {
   tileLayer = L.tileLayer(url, options).addTo(map)
 }
 
-function styleForStation(isCheapest: boolean, isSelected: boolean) {
+function styleForPoint(point: MapPoint, isCheapest: boolean, isSelected: boolean) {
   const colors = MARKER_PALETTE[scheme.value]
-  const base = isCheapest
-    ? { radius: 10, fillColor: colors.cheapest }
-    : { radius: 7, fillColor: colors.default }
+  let base: { radius: number; fillColor: string }
+  if (point.kind === 'charger') {
+    base = { radius: 7, fillColor: colors.charger }
+  } else if (isCheapest) {
+    base = { radius: 10, fillColor: colors.cheapest }
+  } else {
+    base = { radius: 7, fillColor: colors.default }
+  }
 
   if (isSelected) {
     return { ...base, radius: base.radius + 3, color: colors.selected, weight: 4, fillOpacity: 1 }
@@ -213,15 +237,15 @@ watch(
 watch(
   () =>
     [
-      store.stationsInRadius,
-      store.cheapestStationId,
+      store.pointsInRadius,
+      store.cheapestPointId,
       store.selectedStationId,
       scheme.value,
     ] as const,
-  ([stations, cheapestId, selectedId]) => {
+  ([points, cheapestId, selectedId]) => {
     if (!map) return
 
-    const currentIds = new Set(stations.map(({ station }) => station.id))
+    const currentIds = new Set(points.map((point) => point.id))
     for (const [id, marker] of stationMarkers) {
       if (!currentIds.has(id)) {
         marker.remove()
@@ -229,24 +253,24 @@ watch(
       }
     }
 
-    for (const { station, price, distanceKm } of stations) {
-      const isCheapest = station.id === cheapestId
-      const isSelected = station.id === selectedId
-      const style = styleForStation(isCheapest, isSelected)
+    for (const point of points) {
+      const isCheapest = point.id === cheapestId
+      const isSelected = point.id === selectedId
+      const style = styleForPoint(point, isCheapest, isSelected)
 
-      const existing = stationMarkers.get(station.id)
+      const existing = stationMarkers.get(point.id)
       if (existing) {
         existing.setStyle(style)
-        existing.setPopupContent(popupHtml(station, price, distanceKm, isCheapest))
+        existing.setPopupContent(pointPopupHtml(point, isCheapest))
       } else {
-        const marker = L.circleMarker([station.lat, station.lng], style)
-        marker.bindPopup(popupHtml(station, price, distanceKm, isCheapest))
+        const marker = L.circleMarker([point.lat, point.lng], style)
+        marker.bindPopup(pointPopupHtml(point, isCheapest))
         marker.on('click', () => {
           selectionFromMap = true
-          store.selectStation(station.id)
+          store.selectStation(point.id)
         })
         marker.addTo(map)
-        stationMarkers.set(station.id, marker)
+        stationMarkers.set(point.id, marker)
       }
     }
   },

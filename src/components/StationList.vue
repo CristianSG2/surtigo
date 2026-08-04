@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { nextTick, watch } from 'vue'
+import { computed, nextTick, watch } from 'vue'
 import { useStationsStore } from '@/stores/stations'
+import { connectorLabel, type Charger } from '@/types/charger'
 
 const store = useStationsStore()
 const itemRefs = new Map<string, HTMLLIElement>()
@@ -17,6 +18,25 @@ function formatPrice(price: number): string {
   return `${price.toFixed(3)} €/L`
 }
 
+/** Resumen corto de conectores para el listado: "Tipo 2 · 22 kW ×12". */
+function connectorSummary(charger: Charger): string[] {
+  return charger.connectors.map((c) => {
+    const power = c.powerKw !== null ? ` · ${c.powerKw} kW` : ''
+    const count = c.count > 1 ? ` ×${c.count}` : ''
+    return `${connectorLabel(c.type)}${power}${count}`
+  })
+}
+
+const emptyMessage = computed(() =>
+  store.mode === 'fuel'
+    ? 'No hay gasolineras con este combustible en el radio seleccionado.'
+    : 'No hay puntos de recarga con estos filtros en el radio seleccionado.',
+)
+
+const loadingMessage = computed(() =>
+  store.mode === 'fuel' ? 'Cargando gasolineras…' : 'Cargando puntos de recarga…',
+)
+
 watch(
   () => store.selectedStationId,
   async (id) => {
@@ -29,39 +49,53 @@ watch(
 
 <template>
   <div class="station-list">
-    <p v-if="store.loading" class="station-list__message">Cargando gasolineras…</p>
+    <p v-if="store.loading" class="station-list__message">{{ loadingMessage }}</p>
     <p v-else-if="store.error" class="station-list__message station-list__message--error">
       {{ store.error }}
     </p>
     <p v-else-if="!store.searchCenter" class="station-list__message">
-      Indica tu ubicación (GPS o buscador) para ver las gasolineras cercanas.
+      Indica tu ubicación (GPS o buscador) para ver los resultados cercanos.
     </p>
-    <p v-else-if="store.sortedStations.length === 0" class="station-list__message">
-      No hay gasolineras con este combustible en el radio seleccionado.
+    <p v-else-if="store.sortedPoints.length === 0" class="station-list__message">
+      {{ emptyMessage }}
     </p>
 
     <ul v-else class="station-list__items">
       <li
-        v-for="{ station, price, distanceKm } in store.sortedStations"
-        :key="station.id"
-        :ref="(el) => setItemRef(station.id, el as Element | null)"
+        v-for="point in store.sortedPoints"
+        :key="point.id"
+        :ref="(el) => setItemRef(point.id, el as Element | null)"
         class="station-list__item"
         :class="{
-          'station-list__item--cheapest': station.id === store.cheapestStationId,
-          'station-list__item--selected': station.id === store.selectedStationId,
+          'station-list__item--cheapest': point.id === store.cheapestPointId,
+          'station-list__item--selected': point.id === store.selectedStationId,
         }"
-        @click="store.selectStation(station.id)"
+        @click="store.selectStation(point.id)"
       >
         <div class="station-list__info">
-          <span v-if="station.id === store.cheapestStationId" class="station-list__badge">
+          <span v-if="point.id === store.cheapestPointId" class="station-list__badge">
             Más barata
           </span>
-          <strong class="station-list__name">{{ station.name }}</strong>
-          <span class="station-list__address">{{ station.address }}, {{ station.municipality }}</span>
+          <strong class="station-list__name">{{ point.name }}</strong>
+          <span class="station-list__address">
+            {{ point.kind === 'fuel' ? point.station.address : point.charger.address }},
+            {{ point.kind === 'fuel' ? point.station.municipality : point.charger.municipality }}
+          </span>
+          <div v-if="point.kind === 'charger'" class="station-list__connectors">
+            <span
+              v-for="(label, i) in connectorSummary(point.charger)"
+              :key="i"
+              class="station-list__connector"
+            >
+              {{ label }}
+            </span>
+          </div>
         </div>
         <div class="station-list__stats">
-          <span class="station-list__price">{{ formatPrice(price) }}</span>
-          <span class="station-list__distance">{{ distanceKm.toFixed(1) }} km</span>
+          <span v-if="point.kind === 'fuel'" class="station-list__price">
+            {{ formatPrice(point.price) }}
+          </span>
+          <span class="station-list__distance">{{ point.distanceKm.toFixed(1) }} km</span>
         </div>
       </li>
     </ul>
@@ -140,6 +174,23 @@ watch(
   color: var(--color-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.station-list__connectors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.station-list__connector {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-charger);
+  background: var(--color-charger-bg);
+  border-radius: 4px;
+  padding: 1px 6px;
   white-space: nowrap;
 }
 
