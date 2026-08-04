@@ -9,6 +9,7 @@ import type { Station } from '@/types/station'
 
 const SPAIN_CENTER: [number, number] = [40.4168, -3.7038]
 const SEARCH_ZOOM = 13
+const FOCUS_MIN_ZOOM = 14
 
 const store = useStationsStore()
 const mapContainer = ref<HTMLDivElement | null>(null)
@@ -25,6 +26,9 @@ let isProgrammaticMove = false
 // Evita que el propio clic en "Buscar en esta zona" (que ya deja el mapa donde el
 // usuario quiere) dispare un nuevo paneo hacia ese mismo punto.
 let skipNextSearchCenterPan = false
+// Cuando la selección cambia por un clic en un marcador, ese mismo marcador ya está
+// visible: evita que el mapa se vuelva a centrar sobre sí mismo innecesariamente.
+let selectionFromMap = false
 let currentMapCenter: Coordinates | null = null
 
 function escapeHtml(value: string): string {
@@ -74,6 +78,17 @@ function handleSearchThisArea(): void {
   skipNextSearchCenterPan = true
   store.setSearchCenter(currentMapCenter)
   showAreaSearchButton.value = false
+}
+
+function styleForStation(isCheapest: boolean, isSelected: boolean) {
+  const base = isCheapest
+    ? { radius: 10, fillColor: '#1e7a4c' }
+    : { radius: 7, fillColor: '#3b82f6' }
+
+  if (isSelected) {
+    return { ...base, radius: base.radius + 3, color: '#df8e1d', weight: 4, fillOpacity: 1 }
+  }
+  return { ...base, color: '#fff', weight: isCheapest ? 3 : 2, fillOpacity: 1 }
 }
 
 onMounted(() => {
@@ -141,8 +156,8 @@ watch(
 )
 
 watch(
-  () => [store.stationsInRadius, store.cheapestStationId] as const,
-  ([stations, cheapestId]) => {
+  () => [store.stationsInRadius, store.cheapestStationId, store.selectedStationId] as const,
+  ([stations, cheapestId, selectedId]) => {
     if (!map) return
 
     const currentIds = new Set(stations.map(({ station }) => station.id))
@@ -155,25 +170,40 @@ watch(
 
     for (const { station, price, distanceKm } of stations) {
       const isCheapest = station.id === cheapestId
-      const style = isCheapest
-        ? { radius: 10, fillColor: '#1e7a4c', weight: 3 }
-        : { radius: 7, fillColor: '#3b82f6', weight: 2 }
+      const isSelected = station.id === selectedId
+      const style = styleForStation(isCheapest, isSelected)
 
       const existing = stationMarkers.get(station.id)
       if (existing) {
-        existing.setStyle({ ...style, color: '#fff', fillOpacity: 1 })
+        existing.setStyle(style)
         existing.setPopupContent(popupHtml(station, price, distanceKm, isCheapest))
       } else {
-        const marker = L.circleMarker([station.lat, station.lng], {
-          ...style,
-          color: '#fff',
-          fillOpacity: 1,
-        })
+        const marker = L.circleMarker([station.lat, station.lng], style)
         marker.bindPopup(popupHtml(station, price, distanceKm, isCheapest))
+        marker.on('click', () => {
+          selectionFromMap = true
+          store.selectStation(station.id)
+        })
         marker.addTo(map)
         stationMarkers.set(station.id, marker)
       }
     }
+  },
+)
+
+watch(
+  () => store.selectedStationId,
+  (id) => {
+    if (selectionFromMap) {
+      selectionFromMap = false
+      return
+    }
+    if (!id || !map) return
+    const marker = stationMarkers.get(id)
+    if (!marker) return
+    const latlng = marker.getLatLng()
+    moveMapTo(latlng.lat, latlng.lng, Math.max(map.getZoom(), FOCUS_MIN_ZOOM))
+    marker.openPopup()
   },
 )
 </script>

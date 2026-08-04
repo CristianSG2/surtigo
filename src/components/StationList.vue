@@ -1,11 +1,30 @@
 <script setup lang="ts">
+import { nextTick, watch } from 'vue'
 import { useStationsStore } from '@/stores/stations'
 
 const store = useStationsStore()
+const itemRefs = new Map<string, HTMLLIElement>()
+
+function setItemRef(id: string, el: Element | null): void {
+  if (el instanceof HTMLLIElement) {
+    itemRefs.set(id, el)
+  } else {
+    itemRefs.delete(id)
+  }
+}
 
 function formatPrice(price: number): string {
   return `${price.toFixed(3)} €/L`
 }
+
+watch(
+  () => store.selectedStationId,
+  async (id) => {
+    if (!id) return
+    await nextTick()
+    itemRefs.get(id)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  },
+)
 </script>
 
 <template>
@@ -25,8 +44,13 @@ function formatPrice(price: number): string {
       <li
         v-for="{ station, price, distanceKm } in store.sortedStations"
         :key="station.id"
+        :ref="(el) => setItemRef(station.id, el as Element | null)"
         class="station-list__item"
-        :class="{ 'station-list__item--cheapest': station.id === store.cheapestStationId }"
+        :class="{
+          'station-list__item--cheapest': station.id === store.cheapestStationId,
+          'station-list__item--selected': station.id === store.selectedStationId,
+        }"
+        @click="store.selectStation(station.id)"
       >
         <div class="station-list__info">
           <span v-if="station.id === store.cheapestStationId" class="station-list__badge">
@@ -74,10 +98,16 @@ function formatPrice(price: number): string {
   gap: 12px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--color-border);
+  cursor: pointer;
 }
 
 .station-list__item--cheapest {
   background: var(--color-cheapest-bg);
+}
+
+.station-list__item--selected {
+  background: var(--color-selected-bg, #faedd3);
+  box-shadow: inset 3px 0 0 var(--color-selected, #df8e1d);
 }
 
 .station-list__info {
