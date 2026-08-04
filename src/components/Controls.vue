@@ -109,6 +109,6 @@ const sortOptions: { value: SortBy; label: string }[] = [
 .controls__button--active {
   background: var(--color-primary);
   border-color: var(--color-primary);
-  color: #fff;
+  color: var(--color-on-primary);
 }
 </style>

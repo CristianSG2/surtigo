@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import L from 'leaflet'
 import { useStationsStore } from '@/stores/stations'
+import { useColorScheme } from '@/composables/useColorScheme'
 import { haversineDistanceKm } from '@/utils/geo'
 import { FUEL_LABELS } from '@/types/fuel'
 import type { Coordinates } from '@/composables/useGeolocation'
@@ -11,7 +12,15 @@ const SPAIN_CENTER: [number, number] = [40.4168, -3.7038]
 const SEARCH_ZOOM = 13
 const FOCUS_MIN_ZOOM = 14
 
+// Colores de marcador por tema, alineados con los tokens Catppuccin de style.css
+// (Leaflet dibuja en <canvas>/SVG y no puede leer variables CSS directamente).
+const MARKER_PALETTE = {
+  light: { default: '#1e66f5', cheapest: '#40a02b', selected: '#df8e1d', stroke: '#eff1f5' },
+  dark: { default: '#89b4fa', cheapest: '#a6e3a1', selected: '#f9e2af', stroke: '#11111b' },
+} as const
+
 const store = useStationsStore()
+const { scheme } = useColorScheme()
 const mapContainer = ref<HTMLDivElement | null>(null)
 const showAreaSearchButton = ref(false)
 
@@ -81,14 +90,15 @@ function handleSearchThisArea(): void {
 }
 
 function styleForStation(isCheapest: boolean, isSelected: boolean) {
+  const colors = MARKER_PALETTE[scheme.value]
   const base = isCheapest
-    ? { radius: 10, fillColor: '#1e7a4c' }
-    : { radius: 7, fillColor: '#3b82f6' }
+    ? { radius: 10, fillColor: colors.cheapest }
+    : { radius: 7, fillColor: colors.default }
 
   if (isSelected) {
-    return { ...base, radius: base.radius + 3, color: '#df8e1d', weight: 4, fillOpacity: 1 }
+    return { ...base, radius: base.radius + 3, color: colors.selected, weight: 4, fillOpacity: 1 }
   }
-  return { ...base, color: '#fff', weight: isCheapest ? 3 : 2, fillOpacity: 1 }
+  return { ...base, color: colors.stroke, weight: isCheapest ? 3 : 2, fillOpacity: 1 }
 }
 
 onMounted(() => {
@@ -122,18 +132,20 @@ onBeforeUnmount(() => {
 })
 
 watch(
-  () => store.userLocation,
-  (location) => {
+  () => [store.userLocation, scheme.value] as const,
+  ([location]) => {
     if (!location || !map) return
+    const colors = MARKER_PALETTE[scheme.value]
 
     if (userMarker) {
       userMarker.setLatLng([location.lat, location.lng])
+      userMarker.setStyle({ color: colors.stroke, fillColor: colors.default })
     } else {
       userMarker = L.circleMarker([location.lat, location.lng], {
         radius: 8,
-        color: '#fff',
+        color: colors.stroke,
         weight: 2,
-        fillColor: '#1e7aff',
+        fillColor: colors.default,
         fillOpacity: 1,
       }).addTo(map)
       userMarker.bindTooltip('Tu ubicación')
@@ -156,7 +168,13 @@ watch(
 )
 
 watch(
-  () => [store.stationsInRadius, store.cheapestStationId, store.selectedStationId] as const,
+  () =>
+    [
+      store.stationsInRadius,
+      store.cheapestStationId,
+      store.selectedStationId,
+      scheme.value,
+    ] as const,
   ([stations, cheapestId, selectedId]) => {
     if (!map) return
 
@@ -210,7 +228,11 @@ watch(
 
 <template>
   <div class="map-view">
-    <div ref="mapContainer" class="map-view__map" />
+    <div
+      ref="mapContainer"
+      class="map-view__map"
+      :class="{ 'map-view__map--dark': scheme === 'dark' }"
+    />
     <button
       v-if="showAreaSearchButton"
       type="button"
@@ -232,6 +254,33 @@ watch(
 .map-view__map {
   width: 100%;
   height: 100%;
+  background: var(--color-bg);
+}
+
+/* Los tiles de OSM son ráster (no se pueden recolorear): en oscuro se invierten con un
+   filtro CSS aplicado solo al pane de tiles, dejando marcadores y popups intactos. */
+.map-view__map--dark :deep(.leaflet-tile-pane) {
+  filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9);
+}
+
+.map-view__map :deep(.leaflet-control-zoom a) {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.map-view__map :deep(.leaflet-control-attribution) {
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+}
+
+.map-view__map :deep(.leaflet-popup-content-wrapper),
+.map-view__map :deep(.leaflet-popup-tip) {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.map-view__map :deep(.leaflet-popup-close-button) {
+  color: var(--color-text-muted);
 }
 
 .map-view__search-area {

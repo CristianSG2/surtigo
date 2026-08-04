@@ -82,7 +82,7 @@ watch(
 }
 
 .station-list__message--error {
-  color: #b42318;
+  color: var(--color-danger);
 }
 
 .station-list__items {
@@ -106,8 +106,8 @@ watch(
 }
 
 .station-list__item--selected {
-  background: var(--color-selected-bg, #faedd3);
-  box-shadow: inset 3px 0 0 var(--color-selected, #df8e1d);
+  background: var(--color-selected-bg);
+  box-shadow: inset 3px 0 0 var(--color-selected);
 }
 
 .station-list__info {
@@ -119,7 +119,7 @@ watch(
 .station-list__badge {
   align-self: flex-start;
   background: var(--color-cheapest);
-  color: #fff;
+  color: var(--color-on-primary);
   font-size: 10px;
   font-weight: 600;
   padding: 2px 6px;
