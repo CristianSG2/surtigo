@@ -64,6 +64,7 @@ function formatPrice(price: number): string {
 .station-list__items {
   display: flex;
   flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
 .station-list__item {
