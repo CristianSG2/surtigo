@@ -14,8 +14,8 @@ function formatPrice(price: number): string {
     <p v-else-if="store.error" class="station-list__message station-list__message--error">
       {{ store.error }}
     </p>
-    <p v-else-if="!store.userLocation" class="station-list__message">
-      Activa tu ubicación para ver las gasolineras cercanas.
+    <p v-else-if="!store.searchCenter" class="station-list__message">
+      Indica tu ubicación (GPS o buscador) para ver las gasolineras cercanas.
     </p>
     <p v-else-if="store.sortedStations.length === 0" class="station-list__message">
       No hay gasolineras con este combustible en el radio seleccionado.

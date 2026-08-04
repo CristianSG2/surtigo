@@ -13,7 +13,6 @@ const mapContainer = ref<HTMLDivElement | null>(null)
 let map: L.Map | null = null
 let userMarker: L.CircleMarker | null = null
 const stationMarkers = new Map<string, L.CircleMarker>()
-let hasCentered = false
 
 function escapeHtml(value: string): string {
   const div = document.createElement('div')
@@ -71,11 +70,14 @@ watch(
       }).addTo(map)
       userMarker.bindTooltip('Tu ubicación')
     }
+  },
+)
 
-    if (!hasCentered) {
-      map.setView([location.lat, location.lng], 13)
-      hasCentered = true
-    }
+watch(
+  () => store.searchCenter,
+  (center) => {
+    if (!center || !map) return
+    map.setView([center.lat, center.lng], 13)
   },
 )
 

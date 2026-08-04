@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { fetchAllStations } from '@/api/miteco'
 import { haversineDistanceKm } from '@/utils/geo'
@@ -21,10 +21,18 @@ export const useStationsStore = defineStore('stations', () => {
   const loading = ref(false)
   const error = ref<string | null>(null)
 
+  /** Posición GPS real del usuario: solo se usa para dibujar el marcador "Tu ubicación". */
   const userLocation = ref<Coordinates | null>(null)
+  /**
+   * Punto sobre el que se filtran/ordenan las estaciones. Puede venir del GPS, de una
+   * búsqueda por texto (Nominatim) o del botón "Buscar en esta zona".
+   */
+  const searchCenter = ref<Coordinates | null>(null)
+
   const radiusKm = ref<number>(10)
   const fuelType = ref<FuelType>('gasolina95')
   const sortBy = ref<SortBy>('distance')
+  const selectedStationId = ref<string | null>(null)
 
   async function loadStations(): Promise<void> {
     loading.value = true
@@ -38,8 +46,13 @@ export const useStationsStore = defineStore('stations', () => {
     }
   }
 
-  function setUserLocation(coords: Coordinates): void {
+  function setUserLocationFromGeolocation(coords: Coordinates): void {
     userLocation.value = coords
+    searchCenter.value = coords
+  }
+
+  function setSearchCenter(coords: Coordinates): void {
+    searchCenter.value = coords
   }
 
   function setRadiusKm(km: number): void {
@@ -54,10 +67,14 @@ export const useStationsStore = defineStore('stations', () => {
     sortBy.value = value
   }
 
+  function selectStation(id: string | null): void {
+    selectedStationId.value = id
+  }
+
   /** Estaciones con precio del carburante seleccionado dentro del radio, con su distancia. */
   const stationsInRadius = computed<StationWithDistance[]>(() => {
-    const location = userLocation.value
-    if (!location) return []
+    const center = searchCenter.value
+    if (!center) return []
 
     const result: StationWithDistance[] = []
     for (const station of allStations.value) {
@@ -65,8 +82,8 @@ export const useStationsStore = defineStore('stations', () => {
       if (price === null) continue
 
       const distanceKm = haversineDistanceKm(
-        location.lat,
-        location.lng,
+        center.lat,
+        center.lng,
         station.lat,
         station.lng,
       )
@@ -94,19 +111,34 @@ export const useStationsStore = defineStore('stations', () => {
     ).station.id
   })
 
+  // Si la estación seleccionada deja de estar en el radio (cambio de zona, radio o
+  // combustible), se limpia la selección para no dejar un resaltado "fantasma".
+  watch(stationsInRadius, (list) => {
+    if (
+      selectedStationId.value &&
+      !list.some(({ station }) => station.id === selectedStationId.value)
+    ) {
+      selectedStationId.value = null
+    }
+  })
+
   return {
     allStations,
     loading,
     error,
     userLocation,
+    searchCenter,
     radiusKm,
     fuelType,
     sortBy,
+    selectedStationId,
     loadStations,
-    setUserLocation,
+    setUserLocationFromGeolocation,
+    setSearchCenter,
     setRadiusKm,
     setFuelType,
     setSortBy,
+    selectStation,
     stationsInRadius,
     sortedStations,
     cheapestStationId,

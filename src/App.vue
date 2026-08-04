@@ -10,7 +10,7 @@ const { coords, status: geoStatus, error: geoError, request: requestLocation } =
 const store = useStationsStore()
 
 watch(coords, (value) => {
-  if (value) store.setUserLocation(value)
+  if (value) store.setUserLocationFromGeolocation(value)
 })
 
 onMounted(() => {
