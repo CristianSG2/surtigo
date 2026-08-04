@@ -61,9 +61,13 @@ function handleBlur(): void {
 <template>
   <div class="location-search">
     <input
+      id="location-search-input"
       v-model="query"
       type="text"
+      name="location-search"
       inputmode="search"
+      autocomplete="off"
+      aria-label="Buscar dirección o localidad"
       placeholder="Buscar dirección o localidad…"
       class="location-search__input"
       @input="scheduleSearch"
