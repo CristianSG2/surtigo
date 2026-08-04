@@ -4,7 +4,10 @@ import { useGeolocation } from '@/composables/useGeolocation'
 import { useColorScheme } from '@/composables/useColorScheme'
 import { useStationsStore } from '@/stores/stations'
 import MapView from '@/components/MapView.vue'
+import ModeSelector from '@/components/ModeSelector.vue'
 import Controls from '@/components/Controls.vue'
+import ElectricControls from '@/components/ElectricControls.vue'
+import RadiusSelector from '@/components/RadiusSelector.vue'
 import LocationSearch from '@/components/LocationSearch.vue'
 import StationList from '@/components/StationList.vue'
 
@@ -83,8 +86,13 @@ onMounted(() => {
 
     <div class="app-body">
       <aside class="sidebar">
+        <ModeSelector />
         <LocationSearch />
-        <Controls />
+        <RadiusSelector />
+        <Transition name="mode-fade" mode="out-in">
+          <Controls v-if="store.mode === 'fuel'" key="fuel" />
+          <ElectricControls v-else key="electric" />
+        </Transition>
         <StationList />
       </aside>
       <section class="map-section">
@@ -171,8 +179,29 @@ onMounted(() => {
   flex-direction: column;
   order: 2;
   flex: 1;
+  /* min-width:0 evita que el min-content de textos nowrap (direcciones largas) del
+     listado ensanche el sidebar por encima de su flex-basis en escritorio. */
+  min-width: 0;
   min-height: 0;
   background: var(--color-surface);
+}
+
+/* Transición suave del panel de filtros al cambiar de modo (carburante <-> eléctrico) */
+.mode-fade-enter-active,
+.mode-fade-leave-active {
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
+}
+
+.mode-fade-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.mode-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
 }
 
 .map-section {
