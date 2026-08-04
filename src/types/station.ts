@@ -65,8 +65,11 @@ export interface Station {
   lng: number
   prices: {
     gasolina95: number | null
+    gasolina95Premium: number | null
     gasolina98: number | null
     diesel: number | null
+    dieselB: number | null
     dieselPremium: number | null
+    glp: number | null
   }
 }

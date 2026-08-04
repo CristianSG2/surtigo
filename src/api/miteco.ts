@@ -4,7 +4,7 @@ import { parseSpanishNumber } from '@/utils/parse'
 const STATIONS_URL =
   'https://sedeaplicaciones.minetur.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestres/'
 
-const CACHE_KEY = 'surtigo:stations:v1'
+const CACHE_KEY = 'surtigo:stations:v2'
 const CACHE_TTL_MS = 30 * 60 * 1000 // 30 min: las estaciones publican precios pocas veces al día
 
 interface CacheEntry {
@@ -28,9 +28,12 @@ function mapRawStation(raw: RawStation): Station | null {
     lng,
     prices: {
       gasolina95: parseSpanishNumber(raw['Precio Gasolina 95 E5']),
+      gasolina95Premium: parseSpanishNumber(raw['Precio Gasolina 95 E5 Premium']),
       gasolina98: parseSpanishNumber(raw['Precio Gasolina 98 E5']),
       diesel: parseSpanishNumber(raw['Precio Gasoleo A']),
+      dieselB: parseSpanishNumber(raw['Precio Gasoleo B']),
       dieselPremium: parseSpanishNumber(raw['Precio Gasoleo Premium']),
+      glp: parseSpanishNumber(raw['Precio Gases licuados del petróleo']),
     },
   }
 }

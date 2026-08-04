@@ -79,7 +79,9 @@ export const useStationsStore = defineStore('stations', () => {
     const result: StationWithDistance[] = []
     for (const station of allStations.value) {
       const price = station.prices[fuelType.value]
-      if (price === null) continue
+      // == null cubre tanto null (sin precio) como undefined (caché de una versión
+      // anterior sin este campo todavía).
+      if (price == null) continue
 
       const distanceKm = haversineDistanceKm(
         center.lat,
