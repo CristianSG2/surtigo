@@ -12,6 +12,27 @@ const SPAIN_CENTER: [number, number] = [40.4168, -3.7038]
 const SEARCH_ZOOM = 13
 const FOCUS_MIN_ZOOM = 14
 
+const OSM_ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+const CARTO_ATTRIBUTION = `${OSM_ATTRIBUTION} &copy; <a href="https://carto.com/attributions">CARTO</a>`
+
+// Tiles ráster: no se pueden recolorear con CSS sin artefactos (el filtro invert
+// quemaba los verdes de vegetación), así que en oscuro se usa directamente un
+// proveedor de tiles ya oscuro en vez de un filtro.
+const TILE_LAYERS = {
+  light: {
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: OSM_ATTRIBUTION,
+    maxZoom: 19,
+  },
+  dark: {
+    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    attribution: CARTO_ATTRIBUTION,
+    maxZoom: 20,
+    subdomains: 'abcd',
+  },
+} as const
+
 // Colores de marcador por tema, alineados con los tokens Catppuccin de style.css
 // (Leaflet dibuja en <canvas>/SVG y no puede leer variables CSS directamente).
 const MARKER_PALETTE = {
@@ -26,6 +47,7 @@ const showAreaSearchButton = ref(false)
 
 let map: L.Map | null = null
 let userMarker: L.CircleMarker | null = null
+let tileLayer: L.TileLayer | null = null
 const stationMarkers = new Map<string, L.CircleMarker>()
 
 // Distingue paneos programáticos (GPS, búsqueda por texto) de arrastres/zooms manuales
@@ -89,6 +111,13 @@ function handleSearchThisArea(): void {
   showAreaSearchButton.value = false
 }
 
+function setTileLayer(value: 'light' | 'dark'): void {
+  if (!map) return
+  if (tileLayer) map.removeLayer(tileLayer)
+  const { url, ...options } = TILE_LAYERS[value]
+  tileLayer = L.tileLayer(url, options).addTo(map)
+}
+
 function styleForStation(isCheapest: boolean, isSelected: boolean) {
   const colors = MARKER_PALETTE[scheme.value]
   const base = isCheapest
@@ -105,10 +134,7 @@ onMounted(() => {
   if (!mapContainer.value) return
 
   map = L.map(mapContainer.value, { zoomControl: true }).setView(SPAIN_CENTER, 6)
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    maxZoom: 19,
-  }).addTo(map)
+  setTileLayer(scheme.value)
 
   const center = map.getCenter()
   currentMapCenter = { lat: center.lat, lng: center.lng }
@@ -130,6 +156,11 @@ onBeforeUnmount(() => {
   map?.remove()
   map = null
 })
+
+watch(
+  () => scheme.value,
+  (value) => setTileLayer(value),
+)
 
 watch(
   () => [store.userLocation, scheme.value] as const,
@@ -228,11 +259,7 @@ watch(
 
 <template>
   <div class="map-view">
-    <div
-      ref="mapContainer"
-      class="map-view__map"
-      :class="{ 'map-view__map--dark': scheme === 'dark' }"
-    />
+    <div ref="mapContainer" class="map-view__map" />
     <button
       v-if="showAreaSearchButton"
       type="button"
@@ -255,12 +282,6 @@ watch(
   width: 100%;
   height: 100%;
   background: var(--color-bg);
-}
-
-/* Los tiles de OSM son ráster (no se pueden recolorear): en oscuro se invierten con un
-   filtro CSS aplicado solo al pane de tiles, dejando marcadores y popups intactos. */
-.map-view__map--dark :deep(.leaflet-tile-pane) {
-  filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9);
 }
 
 .map-view__map :deep(.leaflet-control-zoom a) {
