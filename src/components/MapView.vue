@@ -36,8 +36,20 @@ const TILE_LAYERS = {
 // Colores de marcador por tema, alineados con los tokens Catppuccin de style.css
 // (Leaflet dibuja en <canvas>/SVG y no puede leer variables CSS directamente).
 const MARKER_PALETTE = {
-  light: { default: '#1e66f5', cheapest: '#40a02b', selected: '#df8e1d', stroke: '#eff1f5' },
-  dark: { default: '#89b4fa', cheapest: '#a6e3a1', selected: '#f9e2af', stroke: '#11111b' },
+  light: {
+    default: '#1e66f5',
+    cheapest: '#40a02b',
+    selected: '#df8e1d',
+    userLocation: '#8839ef',
+    stroke: '#eff1f5',
+  },
+  dark: {
+    default: '#89b4fa',
+    cheapest: '#a6e3a1',
+    selected: '#f9e2af',
+    userLocation: '#cba6f7',
+    stroke: '#11111b',
+  },
 } as const
 
 const store = useStationsStore()
@@ -170,13 +182,13 @@ watch(
 
     if (userMarker) {
       userMarker.setLatLng([location.lat, location.lng])
-      userMarker.setStyle({ color: colors.stroke, fillColor: colors.default })
+      userMarker.setStyle({ color: colors.stroke, fillColor: colors.userLocation })
     } else {
       userMarker = L.circleMarker([location.lat, location.lng], {
         radius: 8,
         color: colors.stroke,
         weight: 2,
-        fillColor: colors.default,
+        fillColor: colors.userLocation,
         fillOpacity: 1,
       }).addTo(map)
       userMarker.bindTooltip('Tu ubicación')
