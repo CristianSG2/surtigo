@@ -52,3 +52,37 @@ ul {
   padding: 0;
   list-style: none;
 }
+
+/* Contenido del popup de Leaflet: se inyecta como HTML plano, fuera del render de Vue */
+.station-popup {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.4;
+  min-width: 160px;
+}
+
+.station-popup strong {
+  display: block;
+  font-size: 14px;
+  color: var(--color-text);
+}
+
+.station-popup__badge {
+  display: inline-block;
+  background: var(--color-cheapest-bg);
+  color: var(--color-cheapest);
+  font-weight: 600;
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin-bottom: 4px;
+}
+
+.station-popup__price {
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.station-popup__distance {
+  color: var(--color-text-muted);
+}
