@@ -2,17 +2,30 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import L from 'leaflet'
 import { useStationsStore } from '@/stores/stations'
+import { haversineDistanceKm } from '@/utils/geo'
 import { FUEL_LABELS } from '@/types/fuel'
+import type { Coordinates } from '@/composables/useGeolocation'
 import type { Station } from '@/types/station'
 
 const SPAIN_CENTER: [number, number] = [40.4168, -3.7038]
+const SEARCH_ZOOM = 13
 
 const store = useStationsStore()
 const mapContainer = ref<HTMLDivElement | null>(null)
+const showAreaSearchButton = ref(false)
 
 let map: L.Map | null = null
 let userMarker: L.CircleMarker | null = null
 const stationMarkers = new Map<string, L.CircleMarker>()
+
+// Distingue paneos programáticos (GPS, búsqueda por texto) de arrastres/zooms manuales
+// del usuario, para no mostrar el botón "Buscar en esta zona" cuando el propio código
+// mueve el mapa.
+let isProgrammaticMove = false
+// Evita que el propio clic en "Buscar en esta zona" (que ya deja el mapa donde el
+// usuario quiere) dispare un nuevo paneo hacia ese mismo punto.
+let skipNextSearchCenterPan = false
+let currentMapCenter: Coordinates | null = null
 
 function escapeHtml(value: string): string {
   const div = document.createElement('div')
@@ -38,6 +51,31 @@ function popupHtml(
   `
 }
 
+function moveMapTo(lat: number, lng: number, zoom: number): void {
+  if (!map) return
+  isProgrammaticMove = true
+  map.setView([lat, lng], zoom)
+}
+
+function evaluateAreaSearchButton(): void {
+  const center = currentMapCenter
+  const search = store.searchCenter
+  if (!center || !search) {
+    showAreaSearchButton.value = false
+    return
+  }
+  const distanceKm = haversineDistanceKm(center.lat, center.lng, search.lat, search.lng)
+  const threshold = Math.max(1, store.radiusKm * 0.4)
+  showAreaSearchButton.value = distanceKm > threshold
+}
+
+function handleSearchThisArea(): void {
+  if (!currentMapCenter) return
+  skipNextSearchCenterPan = true
+  store.setSearchCenter(currentMapCenter)
+  showAreaSearchButton.value = false
+}
+
 onMounted(() => {
   if (!mapContainer.value) return
 
@@ -46,6 +84,21 @@ onMounted(() => {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     maxZoom: 19,
   }).addTo(map)
+
+  const center = map.getCenter()
+  currentMapCenter = { lat: center.lat, lng: center.lng }
+
+  map.on('moveend', () => {
+    if (!map) return
+    const newCenter = map.getCenter()
+    currentMapCenter = { lat: newCenter.lat, lng: newCenter.lng }
+
+    if (isProgrammaticMove) {
+      isProgrammaticMove = false
+      return
+    }
+    evaluateAreaSearchButton()
+  })
 })
 
 onBeforeUnmount(() => {
@@ -76,8 +129,14 @@ watch(
 watch(
   () => store.searchCenter,
   (center) => {
-    if (!center || !map) return
-    map.setView([center.lat, center.lng], 13)
+    if (!center) return
+    if (skipNextSearchCenterPan) {
+      skipNextSearchCenterPan = false
+      showAreaSearchButton.value = false
+      return
+    }
+    moveMapTo(center.lat, center.lng, SEARCH_ZOOM)
+    showAreaSearchButton.value = false
   },
 )
 
@@ -120,12 +179,45 @@ watch(
 </script>
 
 <template>
-  <div ref="mapContainer" class="map-view" />
+  <div class="map-view">
+    <div ref="mapContainer" class="map-view__map" />
+    <button
+      v-if="showAreaSearchButton"
+      type="button"
+      class="map-view__search-area"
+      @click="handleSearchThisArea"
+    >
+      Buscar en esta zona
+    </button>
+  </div>
 </template>
 
 <style scoped>
 .map-view {
+  position: relative;
   width: 100%;
   height: 100%;
+}
+
+.map-view__map {
+  width: 100%;
+  height: 100%;
+}
+
+.map-view__search-area {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 500;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
 }
 </style>
