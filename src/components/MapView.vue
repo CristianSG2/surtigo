@@ -4,8 +4,9 @@ import L from 'leaflet'
 import { useStationsStore, type MapPoint } from '@/stores/stations'
 import { useColorScheme } from '@/composables/useColorScheme'
 import { haversineDistanceKm } from '@/utils/geo'
-import { FUEL_LABELS } from '@/types/fuel'
+import { FUEL_LABELS, FUEL_TYPES, type FuelType } from '@/types/fuel'
 import { connectorLabel, type Charger } from '@/types/charger'
+import type { Station } from '@/types/station'
 import type { Coordinates } from '@/composables/useGeolocation'
 
 const SPAIN_CENTER: [number, number] = [40.4168, -3.7038]
@@ -94,24 +95,36 @@ function connectorsHtml(charger: Charger): string {
   return `<ul class="station-popup__connectors">${rows}</ul>`
 }
 
+/**
+ * Todos los precios disponibles de la estación, con el combustible actualmente filtrado
+ * primero y destacado. Los combustibles que la estación no vende no se muestran.
+ */
+function fuelPricesHtml(station: Station): string {
+  const selected = store.fuelType
+  const ordered: FuelType[] = [selected, ...FUEL_TYPES.filter((f) => f !== selected)]
+  const rows = ordered
+    .filter((fuel) => station.prices[fuel] != null)
+    .map((fuel) => {
+      const active = fuel === selected
+      const cls = active
+        ? 'station-popup__price station-popup__price--active'
+        : 'station-popup__price'
+      return `<li class="${cls}"><span>${FUEL_LABELS[fuel]}</span><span>${station.prices[fuel]!.toFixed(3)} €/L</span></li>`
+    })
+    .join('')
+  return `<ul class="station-popup__prices">${rows}</ul>`
+}
+
 function pointPopupHtml(point: MapPoint, isCheapest: boolean): string {
-  if (point.kind === 'fuel') {
-    const fuelLabel = FUEL_LABELS[store.fuelType]
-    return `
-      <div class="station-popup">
-        ${isCheapest ? '<span class="station-popup__badge">Más barata</span>' : ''}
-        <strong>${escapeHtml(point.name)}</strong>
-        <div>${escapeHtml(point.station.address)}</div>
-        <div class="station-popup__price">${fuelLabel}: ${point.price.toFixed(3)} €/L</div>
-        <div class="station-popup__distance">${point.distanceKm.toFixed(1)} km</div>
-      </div>
-    `
-  }
+  const details =
+    point.kind === 'fuel' ? fuelPricesHtml(point.station) : connectorsHtml(point.charger)
+  const address = point.kind === 'fuel' ? point.station.address : point.charger.address
   return `
     <div class="station-popup">
+      ${isCheapest ? '<span class="station-popup__badge">Más barata</span>' : ''}
       <strong>${escapeHtml(point.name)}</strong>
-      <div>${escapeHtml(point.charger.address)}</div>
-      ${connectorsHtml(point.charger)}
+      <div>${escapeHtml(address)}</div>
+      ${details}
       <div class="station-popup__distance">${point.distanceKm.toFixed(1)} km</div>
     </div>
   `

@@ -163,9 +163,26 @@ ul {
   margin-bottom: 4px;
 }
 
+.station-popup__prices {
+  margin: 6px 0 2px;
+  padding: 0;
+  list-style: none;
+}
+
 .station-popup__price {
-  font-weight: 600;
-  margin-top: 4px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.station-popup__price--active {
+  font-weight: 700;
+  color: var(--color-text);
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 3px;
+  margin-bottom: 3px;
 }
 
 .station-popup__connectors {
