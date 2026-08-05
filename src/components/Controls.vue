@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useStationsStore, type SortBy } from '@/stores/stations'
 import { FUEL_TYPES, FUEL_LABELS } from '@/types/fuel'
+import BrandFilter from '@/components/BrandFilter.vue'
 
 const store = useStationsStore()
 
@@ -27,6 +28,8 @@ const sortOptions: { value: SortBy; label: string }[] = [
         </button>
       </div>
     </div>
+
+    <BrandFilter />
 
     <div class="filter-group">
       <span class="filter-label">Ordenar por</span>

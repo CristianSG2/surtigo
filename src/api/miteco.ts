@@ -4,7 +4,7 @@ import { parseSpanishNumber } from '@/utils/parse'
 const STATIONS_URL =
   'https://sedeaplicaciones.minetur.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestres/'
 
-const CACHE_KEY = 'surtigo:stations:v2'
+const CACHE_KEY = 'surtigo:stations:v3'
 const CACHE_TTL_MS = 30 * 60 * 1000 // 30 min: las estaciones publican precios pocas veces al día
 
 interface CacheEntry {
@@ -19,7 +19,9 @@ function mapRawStation(raw: RawStation): Station | null {
 
   return {
     id: raw.IDEESS,
-    name: raw['Rótulo'],
+    // trim: el Rótulo trae espacios sueltos en algunos registros (p. ej. "MOEVE " y
+    // " MOEVE" conviven como si fueran marcas distintas si no se normaliza).
+    name: raw['Rótulo'].trim(),
     address: raw['Dirección'],
     municipality: raw.Municipio,
     province: raw.Provincia,

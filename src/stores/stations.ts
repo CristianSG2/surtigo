@@ -75,6 +75,8 @@ export const useStationsStore = defineStore('stations', () => {
 
   // Filtros modo carburante
   const fuelType = ref<FuelType>('gasolina95')
+  // Multi-selección por marca/rótulo; conjunto vacío = sin filtrar
+  const selectedBrands = ref<Set<string>>(new Set())
 
   // Filtros modo eléctrico (multi-selección; conjunto vacío = sin filtrar)
   const selectedConnectorTypes = ref<Set<string>>(new Set())
@@ -154,6 +156,13 @@ export const useStationsStore = defineStore('stations', () => {
     selectedPowerCategories.value = next
   }
 
+  function toggleBrand(brand: string): void {
+    const next = new Set(selectedBrands.value)
+    if (next.has(brand)) next.delete(brand)
+    else next.add(brand)
+    selectedBrands.value = next
+  }
+
   // --- Modo carburante ---------------------------------------------------------------
 
   const stationsInRadius = computed<StationWithDistance[]>(() => {
@@ -175,9 +184,28 @@ export const useStationsStore = defineStore('stations', () => {
     return result
   })
 
+  /**
+   * Marcas (Rótulo) realmente presentes en el radio actual, ordenadas por frecuencia.
+   * Se calcula sobre stationsInRadius (radio + combustible, sin aplicar todavía el
+   * propio filtro de marca) para que las opciones no desaparezcan al seleccionarlas.
+   */
+  const availableBrands = computed<string[]>(() => {
+    const counts = new Map<string, number>()
+    for (const { station } of stationsInRadius.value) {
+      counts.set(station.name, (counts.get(station.name) ?? 0) + 1)
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name)
+  })
+
+  const filteredStationsInRadius = computed<StationWithDistance[]>(() => {
+    const brands = selectedBrands.value
+    if (brands.size === 0) return stationsInRadius.value
+    return stationsInRadius.value.filter(({ station }) => brands.has(station.name))
+  })
+
   const cheapestStationId = computed<string | null>(() => {
-    if (stationsInRadius.value.length === 0) return null
-    return stationsInRadius.value.reduce((cheapest, current) =>
+    if (filteredStationsInRadius.value.length === 0) return null
+    return filteredStationsInRadius.value.reduce((cheapest, current) =>
       current.price < cheapest.price ? current : cheapest,
     ).station.id
   })
@@ -236,7 +264,7 @@ export const useStationsStore = defineStore('stations', () => {
 
   const pointsInRadius = computed<MapPoint[]>(() => {
     if (mode.value === 'fuel') {
-      return stationsInRadius.value.map(({ station, distanceKm, price }) => ({
+      return filteredStationsInRadius.value.map(({ station, distanceKm, price }) => ({
         kind: 'fuel' as const,
         id: station.id,
         name: station.name,
@@ -298,6 +326,7 @@ export const useStationsStore = defineStore('stations', () => {
     selectedStationId,
     selectedConnectorTypes,
     selectedPowerCategories,
+    selectedBrands,
     loadStations,
     loadChargers,
     setMode,
@@ -309,7 +338,10 @@ export const useStationsStore = defineStore('stations', () => {
     selectStation,
     toggleConnectorType,
     togglePowerCategory,
+    toggleBrand,
     stationsInRadius,
+    filteredStationsInRadius,
+    availableBrands,
     cheapestStationId,
     chargersInRadius,
     availableConnectorTypes,
