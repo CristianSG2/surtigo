@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { fetchAllStations } from '@/api/miteco'
 import { fetchAllChargers } from '@/api/dgt'
 import { haversineDistanceKm } from '@/utils/geo'
+import { brandMatches, collapseToBrandBases } from '@/utils/brand'
 import { powerCategory, type PowerCategory } from '@/types/charger'
 import type { Coordinates } from '@/composables/useGeolocation'
 import type { Station } from '@/types/station'
@@ -185,22 +186,31 @@ export const useStationsStore = defineStore('stations', () => {
   })
 
   /**
-   * Marcas (Rótulo) realmente presentes en el radio actual, ordenadas por frecuencia.
-   * Se calcula sobre stationsInRadius (radio + combustible, sin aplicar todavía el
-   * propio filtro de marca) para que las opciones no desaparezcan al seleccionarlas.
+   * "Marcas base" presentes en el radio actual, ordenadas por frecuencia. Se calcula
+   * sobre stationsInRadius (radio + combustible, sin aplicar todavía el propio filtro de
+   * marca) para que las opciones no desaparezcan al seleccionarlas, y se colapsan los
+   * franquiciados a su marca (p. ej. "BP ISIDORO" no aparece si existe "BP").
    */
   const availableBrands = computed<string[]>(() => {
     const counts = new Map<string, number>()
     for (const { station } of stationsInRadius.value) {
       counts.set(station.name, (counts.get(station.name) ?? 0) + 1)
     }
-    return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name)
+    return collapseToBrandBases([...counts.keys()]).sort(
+      (a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0),
+    )
   })
 
   const filteredStationsInRadius = computed<StationWithDistance[]>(() => {
     const brands = selectedBrands.value
     if (brands.size === 0) return stationsInRadius.value
-    return stationsInRadius.value.filter(({ station }) => brands.has(station.name))
+    const queries = [...brands]
+    // Coincidencia por palabra completa: seleccionar "BP" captura "BP ISIDORO" pero no
+    // "VALDAVIA"; OR entre marcas, AND con el resto de filtros (que ya vienen aplicados
+    // en stationsInRadius).
+    return stationsInRadius.value.filter(({ station }) =>
+      queries.some((query) => brandMatches(station.name, query)),
+    )
   })
 
   const cheapestStationId = computed<string | null>(() => {

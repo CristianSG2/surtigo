@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useStationsStore } from '@/stores/stations'
+import { brandMatches } from '@/utils/brand'
 
 const store = useStationsStore()
 
@@ -13,7 +14,7 @@ const showResults = ref(false)
 
 const quickBrands = computed(() =>
   COMMON_BRANDS.filter((common) =>
-    store.availableBrands.some((brand) => brand.toUpperCase() === common),
+    store.stationsInRadius.some(({ station }) => brandMatches(station.name, common)),
   ),
 )
 
