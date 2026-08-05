@@ -50,7 +50,7 @@ export type MapPoint =
       charger: Charger
     }
 
-export const RADIUS_OPTIONS_KM = [5, 10, 20] as const
+export const RADIUS_OPTIONS_KM = [5, 10, 20, 30, 50] as const
 
 export const useStationsStore = defineStore('stations', () => {
   const mode = ref<EnergyMode>('fuel')
