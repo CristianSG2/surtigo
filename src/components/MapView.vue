@@ -115,6 +115,16 @@ function fuelPricesHtml(station: Station): string {
   return `<ul class="station-popup__prices">${rows}</ul>`
 }
 
+const FAV_STAR_PATH =
+  'M12 17.3l-5.4 3.3 1.4-6.1-4.7-4.1 6.2-.5L12 4.2l2.5 5.7 6.2.5-4.7 4.1 1.4 6.1z'
+
+function favButtonHtml(point: MapPoint): string {
+  const active = store.isFavorite(point.kind, point.id)
+  const cls = active ? 'station-popup__fav station-popup__fav--active' : 'station-popup__fav'
+  const label = active ? 'Quitar de favoritas' : 'Marcar como favorita'
+  return `<button type="button" class="${cls}" data-fav-kind="${point.kind}" data-fav-id="${escapeHtml(point.id)}" aria-pressed="${active}" aria-label="${label}"><svg viewBox="0 0 24 24" width="18" height="18"><path d="${FAV_STAR_PATH}"/></svg></button>`
+}
+
 function pointPopupHtml(point: MapPoint, isCheapest: boolean): string {
   const details =
     point.kind === 'fuel' ? fuelPricesHtml(point.station) : connectorsHtml(point.charger)
@@ -125,9 +135,27 @@ function pointPopupHtml(point: MapPoint, isCheapest: boolean): string {
       <strong>${escapeHtml(point.name)}</strong>
       <div>${escapeHtml(address)}</div>
       ${details}
-      <div class="station-popup__distance">${point.distanceKm.toFixed(1)} km</div>
+      <div class="station-popup__footer">
+        <span class="station-popup__distance">${point.distanceKm.toFixed(1)} km</span>
+        ${favButtonHtml(point)}
+      </div>
     </div>
   `
+}
+
+/** Delegación: los popups se recrean, así que se escucha en el contenedor del mapa. */
+function handlePopupFavClick(event: MouseEvent): void {
+  const target = event.target as HTMLElement | null
+  const button = target?.closest<HTMLElement>('.station-popup__fav')
+  if (!button) return
+  const kind = button.dataset.favKind as 'fuel' | 'charger' | undefined
+  const id = button.dataset.favId
+  if (!kind || !id) return
+  store.toggleFavorite(kind, id)
+  const active = store.isFavorite(kind, id)
+  button.classList.toggle('station-popup__fav--active', active)
+  button.setAttribute('aria-pressed', String(active))
+  button.setAttribute('aria-label', active ? 'Quitar de favoritas' : 'Marcar como favorita')
 }
 
 function moveMapTo(lat: number, lng: number, zoom: number): void {
@@ -184,6 +212,7 @@ onMounted(() => {
 
   map = L.map(mapContainer.value, { zoomControl: true }).setView(SPAIN_CENTER, 6)
   setTileLayer(scheme.value)
+  mapContainer.value.addEventListener('click', handlePopupFavClick)
 
   const center = map.getCenter()
   currentMapCenter = { lat: center.lat, lng: center.lng }
@@ -202,6 +231,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  mapContainer.value?.removeEventListener('click', handlePopupFavClick)
   map?.remove()
   map = null
 })

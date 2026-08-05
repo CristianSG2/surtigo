@@ -5,6 +5,7 @@ import {
   POWER_CATEGORIES,
   POWER_CATEGORY_LABELS,
 } from '@/types/charger'
+import FavoritesToggle from '@/components/FavoritesToggle.vue'
 
 const store = useStationsStore()
 </script>
@@ -45,6 +46,8 @@ const store = useStationsStore()
         </button>
       </div>
     </div>
+
+    <FavoritesToggle />
   </div>
 </template>
 

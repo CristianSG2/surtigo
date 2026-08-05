@@ -52,6 +52,26 @@ export type MapPoint =
 
 export const RADIUS_OPTIONS_KM = [5, 10, 20, 30, 50] as const
 
+const FAVORITES_KEY = 'surtigo:favorites:v1'
+
+function loadFavorites(): Set<string> {
+  try {
+    const raw = localStorage.getItem(FAVORITES_KEY)
+    if (raw) return new Set(JSON.parse(raw) as string[])
+  } catch {
+    // localStorage no disponible o corrupto: empezamos sin favoritos
+  }
+  return new Set()
+}
+
+function persistFavorites(favorites: Set<string>): void {
+  try {
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify([...favorites]))
+  } catch {
+    // localStorage lleno o no disponible: no es crítico
+  }
+}
+
 export const useStationsStore = defineStore('stations', () => {
   const mode = ref<EnergyMode>('fuel')
 
@@ -73,6 +93,32 @@ export const useStationsStore = defineStore('stations', () => {
   const radiusKm = ref<number>(10)
   const sortBy = ref<SortBy>('distance')
   const selectedStationId = ref<string | null>(null)
+
+  // Favoritos persistidos. La clave incluye el tipo ("fuel:123" / "charger:123") para que
+  // una gasolinera y un punto de recarga con el mismo id interno no se confundan.
+  const favorites = ref<Set<string>>(loadFavorites())
+  const showOnlyFavorites = ref(false)
+
+  function favoriteKey(kind: 'fuel' | 'charger', id: string): string {
+    return `${kind}:${id}`
+  }
+
+  function isFavorite(kind: 'fuel' | 'charger', id: string): boolean {
+    return favorites.value.has(favoriteKey(kind, id))
+  }
+
+  function toggleFavorite(kind: 'fuel' | 'charger', id: string): void {
+    const key = favoriteKey(kind, id)
+    const next = new Set(favorites.value)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    favorites.value = next
+    persistFavorites(next)
+  }
+
+  function toggleShowOnlyFavorites(): void {
+    showOnlyFavorites.value = !showOnlyFavorites.value
+  }
 
   // Filtros modo carburante
   const fuelType = ref<FuelType>('gasolina95')
@@ -213,13 +259,6 @@ export const useStationsStore = defineStore('stations', () => {
     )
   })
 
-  const cheapestStationId = computed<string | null>(() => {
-    if (filteredStationsInRadius.value.length === 0) return null
-    return filteredStationsInRadius.value.reduce((cheapest, current) =>
-      current.price < cheapest.price ? current : cheapest,
-    ).station.id
-  })
-
   // --- Modo eléctrico ----------------------------------------------------------------
 
   /** Puntos de recarga dentro del radio (sin aplicar filtros de conector/potencia). */
@@ -273,27 +312,30 @@ export const useStationsStore = defineStore('stations', () => {
   // --- Unificado (lo que consumen mapa y listado) ------------------------------------
 
   const pointsInRadius = computed<MapPoint[]>(() => {
-    if (mode.value === 'fuel') {
-      return filteredStationsInRadius.value.map(({ station, distanceKm, price }) => ({
-        kind: 'fuel' as const,
-        id: station.id,
-        name: station.name,
-        lat: station.lat,
-        lng: station.lng,
-        distanceKm,
-        station,
-        price,
-      }))
-    }
-    return filteredChargersInRadius.value.map(({ charger, distanceKm }) => ({
-      kind: 'charger' as const,
-      id: charger.id,
-      name: charger.name,
-      lat: charger.lat,
-      lng: charger.lng,
-      distanceKm,
-      charger,
-    }))
+    const points: MapPoint[] =
+      mode.value === 'fuel'
+        ? filteredStationsInRadius.value.map(({ station, distanceKm, price }) => ({
+            kind: 'fuel' as const,
+            id: station.id,
+            name: station.name,
+            lat: station.lat,
+            lng: station.lng,
+            distanceKm,
+            station,
+            price,
+          }))
+        : filteredChargersInRadius.value.map(({ charger, distanceKm }) => ({
+            kind: 'charger' as const,
+            id: charger.id,
+            name: charger.name,
+            lat: charger.lat,
+            lng: charger.lng,
+            distanceKm,
+            charger,
+          }))
+
+    if (!showOnlyFavorites.value) return points
+    return points.filter((point) => isFavorite(point.kind, point.id))
   })
 
   const sortedPoints = computed<MapPoint[]>(() => {
@@ -306,10 +348,21 @@ export const useStationsStore = defineStore('stations', () => {
     return list
   })
 
-  /** Solo tiene sentido en modo carburante; en eléctrico no hay "más barata". */
-  const cheapestPointId = computed<string | null>(() =>
-    mode.value === 'fuel' ? cheapestStationId.value : null,
-  )
+  /**
+   * "Más barata" entre los puntos realmente visibles (respeta marca y favoritos). Solo
+   * tiene sentido en modo carburante; en eléctrico no hay precio.
+   */
+  const cheapestPointId = computed<string | null>(() => {
+    if (mode.value !== 'fuel') return null
+    let cheapest: { id: string; price: number } | null = null
+    for (const point of pointsInRadius.value) {
+      if (point.kind !== 'fuel') continue
+      if (cheapest === null || point.price < cheapest.price) {
+        cheapest = { id: point.id, price: point.price }
+      }
+    }
+    return cheapest?.id ?? null
+  })
 
   // Si el punto seleccionado deja de estar en el radio (cambio de zona, radio, filtro o
   // modo), se limpia la selección para no dejar un resaltado "fantasma".
@@ -337,6 +390,11 @@ export const useStationsStore = defineStore('stations', () => {
     selectedConnectorTypes,
     selectedPowerCategories,
     selectedBrands,
+    favorites,
+    showOnlyFavorites,
+    isFavorite,
+    toggleFavorite,
+    toggleShowOnlyFavorites,
     loadStations,
     loadChargers,
     setMode,
@@ -352,7 +410,6 @@ export const useStationsStore = defineStore('stations', () => {
     stationsInRadius,
     filteredStationsInRadius,
     availableBrands,
-    cheapestStationId,
     chargersInRadius,
     availableConnectorTypes,
     pointsInRadius,

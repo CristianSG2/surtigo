@@ -97,6 +97,22 @@ watch(
           </span>
           <span class="station-list__distance">{{ point.distanceKm.toFixed(1) }} km</span>
         </div>
+        <button
+          type="button"
+          class="station-list__fav"
+          :class="{ 'station-list__fav--active': store.isFavorite(point.kind, point.id) }"
+          :aria-pressed="store.isFavorite(point.kind, point.id)"
+          :aria-label="
+            store.isFavorite(point.kind, point.id) ? 'Quitar de favoritas' : 'Marcar como favorita'
+          "
+          @click.stop="store.toggleFavorite(point.kind, point.id)"
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path
+              d="M12 17.3l-5.4 3.3 1.4-6.1-4.7-4.1 6.2-.5L12 4.2l2.5 5.7 6.2.5-4.7 4.1 1.4 6.1z"
+            />
+          </svg>
+        </button>
       </li>
     </ul>
   </div>
@@ -210,5 +226,35 @@ watch(
 .station-list__distance {
   font-size: 12px;
   color: var(--color-text-muted);
+}
+
+.station-list__fav {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--color-text-muted);
+}
+
+.station-list__fav svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.station-list__fav--active {
+  color: var(--color-selected);
+}
+
+.station-list__fav--active svg {
+  fill: currentColor;
+  stroke: currentColor;
 }
 </style>

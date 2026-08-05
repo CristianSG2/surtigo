@@ -196,6 +196,44 @@ ul {
   line-height: 1.5;
 }
 
+.station-popup__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+}
+
 .station-popup__distance {
   color: var(--color-text-muted);
+}
+
+.station-popup__fav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  margin: -4px -4px -4px 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--color-text-muted);
+}
+
+.station-popup__fav svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.station-popup__fav--active {
+  color: var(--color-selected);
+}
+
+.station-popup__fav--active svg {
+  fill: currentColor;
+  stroke: currentColor;
 }
