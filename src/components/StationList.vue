@@ -120,8 +120,17 @@ watch(
 
 <style scoped>
 .station-list {
-  flex: 1;
-  overflow-y: auto;
+  /* En móvil el listado no reserva su propio hueco con scroll interno: crece con su
+     contenido y es el .sidebar (ver App.vue) el que hace scroll como bloque junto a
+     los filtros. En escritorio sí hay alto de sobra, así que recupera el scroll
+     propio para mantener los filtros fijos mientras solo se desplaza el listado. */
+}
+
+@media (min-width: 768px) {
+  .station-list {
+    flex: 1;
+    overflow-y: auto;
+  }
 }
 
 .station-list__message {

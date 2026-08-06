@@ -13,6 +13,14 @@ const SPAIN_CENTER: [number, number] = [40.4168, -3.7038]
 const SEARCH_ZOOM = 13
 const FOCUS_MIN_ZOOM = 14
 
+// Por debajo de este alto de mapa (el caso móvil, ~42vh) Leaflet ya no tiene margen
+// para centrar el marcador y mostrar el popup por encima sin recortarlo: se fuerza el
+// popup cerca del borde superior en vez de dejar que el autoPan por defecto empuje la
+// vista hacia abajo. En mapas más altos (escritorio) solo se corrige si de verdad
+// queda fuera de los márgenes, sin alterar el centrado habitual.
+const SHORT_MAP_HEIGHT_PX = 480
+const POPUP_TOP_MARGIN_PX = 56
+
 const OSM_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 const CARTO_ATTRIBUTION = `${OSM_ATTRIBUTION} &copy; <a href="https://carto.com/attributions">CARTO</a>`
@@ -76,6 +84,11 @@ let skipNextSearchCenterPan = false
 // visible: evita que el mapa se vuelva a centrar sobre sí mismo innecesariamente.
 let selectionFromMap = false
 let currentMapCenter: Coordinates | null = null
+// Handler 'moveend' pendiente de una selección desde el listado todavía sin asentar:
+// si el usuario selecciona otra estación antes de que termine el paneo anterior, hay
+// que cancelarlo o se abriría el popup de la selección vieja después que el de la
+// nueva.
+let pendingPopupOpen: (() => void) | null = null
 
 function escapeHtml(value: string): string {
   const div = document.createElement('div')
@@ -164,6 +177,39 @@ function moveMapTo(lat: number, lng: number, zoom: number): void {
   map.setView([lat, lng], zoom)
 }
 
+/**
+ * Sustituye el autoPan por defecto de Leaflet (que centra el marcador y, en mapas
+ * bajos como el de móvil, termina empujando la vista hacia abajo y dejando el popup
+ * cortado contra el borde inferior). Se dispara para cualquier apertura de popup,
+ * tanto por clic directo en el marcador como por selección desde el listado.
+ */
+function ensurePopupVisible(popup: L.Popup): void {
+  if (!map) return
+  const element = popup.getElement()
+  if (!element) return
+
+  const mapSize = map.getSize()
+  const mapRect = map.getContainer().getBoundingClientRect()
+  const popupRect = element.getBoundingClientRect()
+  const currentTop = popupRect.top - mapRect.top
+  const currentBottom = popupRect.bottom - mapRect.top
+
+  let deltaY = 0
+  if (mapSize.y < SHORT_MAP_HEIGHT_PX) {
+    // Mapa bajo (móvil): siempre cerca del borde superior, en vez del centrado que
+    // en poco alto deja el popup pegado (o pasado) del borde inferior.
+    deltaY = currentTop - POPUP_TOP_MARGIN_PX
+  } else if (currentTop < POPUP_TOP_MARGIN_PX) {
+    deltaY = currentTop - POPUP_TOP_MARGIN_PX
+  } else if (currentBottom > mapSize.y - POPUP_TOP_MARGIN_PX) {
+    deltaY = currentBottom - (mapSize.y - POPUP_TOP_MARGIN_PX)
+  }
+
+  if (Math.abs(deltaY) > 1) {
+    map.panBy([0, deltaY], { animate: true })
+  }
+}
+
 function evaluateAreaSearchButton(): void {
   const center = currentMapCenter
   const search = store.searchCenter
@@ -213,6 +259,7 @@ onMounted(() => {
   map = L.map(mapContainer.value, { zoomControl: true }).setView(SPAIN_CENTER, 6)
   setTileLayer(scheme.value)
   mapContainer.value.addEventListener('click', handlePopupFavClick)
+  map.on('popupopen', (event: L.PopupEvent) => ensurePopupVisible(event.popup))
 
   const center = map.getCenter()
   currentMapCenter = { lat: center.lat, lng: center.lng }
@@ -307,7 +354,10 @@ watch(
         existing.setPopupContent(pointPopupHtml(point, isCheapest))
       } else {
         const marker = L.circleMarker([point.lat, point.lng], style)
-        marker.bindPopup(pointPopupHtml(point, isCheapest))
+        // autoPan: false porque el posicionamiento del popup lo gestiona
+        // ensurePopupVisible (ver listener 'popupopen'), igual para clic directo
+        // en el marcador que para la selección desde el listado.
+        marker.bindPopup(pointPopupHtml(point, isCheapest), { autoPan: false })
         marker.on('click', () => {
           selectionFromMap = true
           store.selectStation(point.id)
@@ -326,12 +376,24 @@ watch(
       selectionFromMap = false
       return
     }
+    if (pendingPopupOpen) {
+      map?.off('moveend', pendingPopupOpen)
+      pendingPopupOpen = null
+    }
     if (!id || !map) return
     const marker = stationMarkers.get(id)
     if (!marker) return
     const latlng = marker.getLatLng()
+    // Espera a que termine el paneo/zoom (moveend, que Leaflet dispara incluso si el
+    // mapa ya estaba en ese punto) antes de abrir el popup: si se abre a mitad de la
+    // animación, ensurePopupVisible mide una posición todavía provisional y la
+    // corrección de scroll sale descolocada.
+    pendingPopupOpen = () => {
+      pendingPopupOpen = null
+      marker.openPopup()
+    }
+    map.once('moveend', pendingPopupOpen)
     moveMapTo(latlng.lat, latlng.lng, Math.max(map.getZoom(), FOCUS_MIN_ZOOM))
-    marker.openPopup()
   },
 )
 </script>
