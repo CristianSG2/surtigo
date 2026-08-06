@@ -184,6 +184,12 @@ onMounted(() => {
   min-width: 0;
   min-height: 0;
   background: var(--color-surface);
+  /* Los filtros (marca, favoritas, etc.) han ido creciendo y en móvil ya no siempre
+     caben junto al listado en el alto restante bajo el mapa. En vez de depender de
+     que StationList tenga espacio libre para su propio scroll interno (que colapsaba
+     a 0 si no lo había), el sidebar entero hace scroll como un único bloque. */
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Transición suave del panel de filtros al cambiar de modo (carburante <-> eléctrico) */
