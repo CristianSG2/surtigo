@@ -178,6 +178,25 @@ function moveMapTo(lat: number, lng: number, zoom: number): void {
 }
 
 /**
+ * Encaja el mapa a las favoritas visibles cuando "ver solo favoritas" está activo: con
+ * el radio ignorado (ver stationsInRadius/chargersInRadius en el store) pueden quedar
+ * muy repartidas por el mapa (p. ej. una favorita en Lebrija y otra en Málaga), así que
+ * el centrado/zoom habitual sobre searchCenter ya no tiene sentido.
+ */
+function fitBoundsToFavorites(points: MapPoint[]): void {
+  if (!map || points.length === 0) return
+  isProgrammaticMove = true
+  if (points.length === 1) {
+    // Una sola favorita: centrarla con un zoom razonable en vez del "zoom out" a la
+    // caja (que con un único punto sería máximo/absurdo).
+    map.setView([points[0].lat, points[0].lng], Math.max(map.getZoom(), FOCUS_MIN_ZOOM))
+    return
+  }
+  const bounds = L.latLngBounds(points.map((point): [number, number] => [point.lat, point.lng]))
+  map.fitBounds(bounds, { padding: [40, 40] })
+}
+
+/**
  * Sustituye el autoPan por defecto de Leaflet (que centra el marcador y, en mapas
  * bajos como el de móvil, termina empujando la vista hacia abajo y dejando el popup
  * cortado contra el borde inferior). Se dispara para cualquier apertura de popup,
@@ -321,6 +340,23 @@ watch(
     }
     moveMapTo(center.lat, center.lng, SEARCH_ZOOM)
     showAreaSearchButton.value = false
+  },
+)
+
+// Encuadra el mapa a las favoritas visibles mientras "ver solo favoritas" está activo
+// (al activarlo, y cada vez que cambia el conjunto: añadir/quitar una favorita, cambiar
+// de modo, o cualquier otro filtro que las reduzca/amplíe). Al desactivarlo, vuelve al
+// centrado normal sobre searchCenter en vez de quedarse con el zoom de las favoritas.
+watch(
+  () => [store.showOnlyFavorites, store.pointsInRadius] as const,
+  ([onlyFavorites, points], previous) => {
+    if (!map) return
+    if (onlyFavorites) {
+      fitBoundsToFavorites(points)
+    } else if (previous?.[0] === true && store.searchCenter) {
+      const center = store.searchCenter
+      moveMapTo(center.lat, center.lng, SEARCH_ZOOM)
+    }
   },
 )
 
