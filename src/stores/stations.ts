@@ -212,6 +212,12 @@ export const useStationsStore = defineStore('stations', () => {
 
   // --- Modo carburante ---------------------------------------------------------------
 
+  /**
+   * Con "ver solo favoritas" activo, ignora el radio: como el dataset del MITECO ya está
+   * completo en cliente (ver fetchAllStations), no hace falta pedir nada aparte, basta con
+   * no descartar las que caen fuera del radio. La distancia se sigue calculando siempre
+   * para mostrarla en el listado y el popup, por lejos que quede la estación.
+   */
   const stationsInRadius = computed<StationWithDistance[]>(() => {
     const center = searchCenter.value
     if (!center) return []
@@ -222,6 +228,13 @@ export const useStationsStore = defineStore('stations', () => {
       // == null cubre tanto null (sin precio) como undefined (caché de una versión
       // anterior sin este campo todavía).
       if (price == null) continue
+
+      if (showOnlyFavorites.value) {
+        if (!isFavorite('fuel', station.id)) continue
+        const distanceKm = haversineDistanceKm(center.lat, center.lng, station.lat, station.lng)
+        result.push({ station, distanceKm, price })
+        continue
+      }
 
       const distanceKm = haversineDistanceKm(center.lat, center.lng, station.lat, station.lng)
       if (distanceKm <= radiusKm.value) {
@@ -261,13 +274,25 @@ export const useStationsStore = defineStore('stations', () => {
 
   // --- Modo eléctrico ----------------------------------------------------------------
 
-  /** Puntos de recarga dentro del radio (sin aplicar filtros de conector/potencia). */
+  /**
+   * Puntos de recarga dentro del radio (sin aplicar filtros de conector/potencia). Con
+   * "ver solo favoritos" activo ignora el radio igual que en carburante: el proxy de la
+   * DGT ya trae el feed nacional completo (ver fetchAllChargers/api/electrolineras.ts),
+   * así que las favoritas lejanas ya están en cliente sin pedir nada aparte.
+   */
   const chargersInRadius = computed<ChargerWithDistance[]>(() => {
     const center = searchCenter.value
     if (!center) return []
 
     const result: ChargerWithDistance[] = []
     for (const charger of allChargers.value) {
+      if (showOnlyFavorites.value) {
+        if (!isFavorite('charger', charger.id)) continue
+        const distanceKm = haversineDistanceKm(center.lat, center.lng, charger.lat, charger.lng)
+        result.push({ charger, distanceKm })
+        continue
+      }
+
       const distanceKm = haversineDistanceKm(center.lat, center.lng, charger.lat, charger.lng)
       if (distanceKm <= radiusKm.value) {
         result.push({ charger, distanceKm })
@@ -311,31 +336,29 @@ export const useStationsStore = defineStore('stations', () => {
 
   // --- Unificado (lo que consumen mapa y listado) ------------------------------------
 
+  // El filtro de favoritas ya se aplica en stationsInRadius/chargersInRadius (junto con
+  // el propio radio), así que aquí solo queda unificar la forma para mapa/listado.
   const pointsInRadius = computed<MapPoint[]>(() => {
-    const points: MapPoint[] =
-      mode.value === 'fuel'
-        ? filteredStationsInRadius.value.map(({ station, distanceKm, price }) => ({
-            kind: 'fuel' as const,
-            id: station.id,
-            name: station.name,
-            lat: station.lat,
-            lng: station.lng,
-            distanceKm,
-            station,
-            price,
-          }))
-        : filteredChargersInRadius.value.map(({ charger, distanceKm }) => ({
-            kind: 'charger' as const,
-            id: charger.id,
-            name: charger.name,
-            lat: charger.lat,
-            lng: charger.lng,
-            distanceKm,
-            charger,
-          }))
-
-    if (!showOnlyFavorites.value) return points
-    return points.filter((point) => isFavorite(point.kind, point.id))
+    return mode.value === 'fuel'
+      ? filteredStationsInRadius.value.map(({ station, distanceKm, price }) => ({
+          kind: 'fuel' as const,
+          id: station.id,
+          name: station.name,
+          lat: station.lat,
+          lng: station.lng,
+          distanceKm,
+          station,
+          price,
+        }))
+      : filteredChargersInRadius.value.map(({ charger, distanceKm }) => ({
+          kind: 'charger' as const,
+          id: charger.id,
+          name: charger.name,
+          lat: charger.lat,
+          lng: charger.lng,
+          distanceKm,
+          charger,
+        }))
   })
 
   const sortedPoints = computed<MapPoint[]>(() => {
