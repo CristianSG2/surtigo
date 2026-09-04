@@ -25,6 +25,16 @@ const OSM_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 const CARTO_ATTRIBUTION = `${OSM_ATTRIBUTION} &copy; <a href="https://carto.com/attributions">CARTO</a>`
 
+// CARTO exige API key en sus basemaps ráster desde finales de agosto de 2026 (sin ella,
+// las tiles salen marcadas con la marca de agua "API KEY REQUIRED"). El modo claro usa
+// OpenStreetMap estándar directamente y no la necesita.
+const CARTO_API_KEY = import.meta.env.VITE_CARTO_API_KEY as string | undefined
+if (!CARTO_API_KEY) {
+  console.warn(
+    'VITE_CARTO_API_KEY no está definida: las tiles de CartoDB Dark Matter mostrarán la marca de agua "API KEY REQUIRED".',
+  )
+}
+
 // Tiles ráster: no se pueden recolorear con CSS sin artefactos (el filtro invert
 // quemaba los verdes de vegetación), así que en oscuro se usa directamente un
 // proveedor de tiles ya oscuro en vez de un filtro.
@@ -35,7 +45,7 @@ const TILE_LAYERS = {
     maxZoom: 19,
   },
   dark: {
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    url: `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png${CARTO_API_KEY ? `?key=${CARTO_API_KEY}` : ''}`,
     attribution: CARTO_ATTRIBUTION,
     maxZoom: 20,
     subdomains: 'abcd',
