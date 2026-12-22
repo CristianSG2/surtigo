@@ -4,6 +4,10 @@
     "api/electrolineras.ts": {
       "maxDuration": 60,
       "memory": 1024
+    },
+    "api/gasolineras.ts": {
+      "maxDuration": 60,
+      "memory": 1024
     }
   }
 }
