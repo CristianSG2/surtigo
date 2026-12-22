@@ -57,19 +57,22 @@ export interface RawStationsResponse {
 export interface Station {
   id: string
   name: string
+  /** Marca ya separada del nombre. Solo la trae la fuente de respaldo (ver fuelMirror.ts). */
+  brand?: string
   address: string
   municipality: string
   province: string
   schedule: string
   lat: number
   lng: number
+  /** Los carburantes que la estación no vende llegan como null o directamente no llegan. */
   prices: {
-    gasolina95: number | null
-    gasolina95Premium: number | null
-    gasolina98: number | null
-    diesel: number | null
-    dieselB: number | null
-    dieselPremium: number | null
-    glp: number | null
+    gasolina95?: number | null
+    gasolina95Premium?: number | null
+    gasolina98?: number | null
+    diesel?: number | null
+    dieselB?: number | null
+    dieselPremium?: number | null
+    glp?: number | null
   }
 }

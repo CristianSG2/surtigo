@@ -49,6 +49,14 @@ watch(
 
 <template>
   <div class="station-list">
+    <p
+      v-if="store.mode === 'fuel' && store.dataNotice && !store.loading"
+      class="station-list__notice"
+      role="status"
+    >
+      {{ store.dataNotice }}
+    </p>
+
     <p v-if="store.loading" class="station-list__message">{{ loadingMessage }}</p>
     <p v-else-if="store.error" class="station-list__message station-list__message--error">
       {{ store.error }}
@@ -138,6 +146,17 @@ watch(
   color: var(--color-text-muted);
   font-size: 14px;
   text-align: center;
+}
+
+.station-list__notice {
+  margin: 0.75rem 1rem 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  color: var(--color-text);
+  background: var(--color-selected-bg);
+  border: 1px solid var(--color-selected);
 }
 
 .station-list__message--error {
