@@ -56,7 +56,7 @@ Dos modos: **Carburante** (gasolineras) y **Eléctrico** (puntos de recarga).
 
 ## Fuentes de datos
 
-- **Gasolineras**: [API de precios de carburantes del MITECO](https://sedeaplicaciones.minetur.gob.es/ServiciosRestCarburantes/PreciosCarburantes/).
+- **Gasolineras**: [API de precios de carburantes del MITECO](https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/), servida a través de un proxy propio (`api/gasolineras.ts`) que prueba el dominio vigente y el clásico (`sedeaplicaciones.minetur.gob.es`) y cachea en la CDN de Vercel. Si el Ministerio no responde, se usa como respaldo el CSV diario de [Gasolina hoy](https://preciosgasolina.es/datos/) (CC BY 4.0, con los mismos datos del Ministerio) y la app avisa de la fecha de los precios.
   Pública y sin key. Se descarga el listado completo (~12k estaciones) y se filtra por
   distancia en el cliente.
 - **Puntos de recarga**: [DATEX2 de electrolineras de la DGT](https://infocar.dgt.es/datex2/v3/miterd/EnergyInfrastructureTablePublication/electrolineras.xml).

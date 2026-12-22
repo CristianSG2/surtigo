@@ -1,6 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
-import { fetchAllStations } from '@/api/miteco'
+import { fetchAllStations, type StationsResult } from '@/api/miteco'
+import { MIRROR_ATTRIBUTION } from '@/utils/fuelMirror'
 import { fetchAllChargers } from '@/api/dgt'
 import { haversineDistanceKm } from '@/utils/geo'
 import { brandMatches, collapseToBrandBases } from '@/utils/brand'
@@ -50,6 +51,31 @@ export type MapPoint =
       charger: Charger
     }
 
+function formatDate(value: string | number | null): string | null {
+  if (value === null) return null
+  // El Ministerio da "19/12/2026 9:31:01"; el espejo, ISO. Solo hace falta parsear el ISO.
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return typeof value === 'string' ? value : null
+  return date.toLocaleString('es-ES', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+/** Aviso para el usuario cuando los precios no vienen frescos del Ministerio. */
+function buildDataNotice(result: StationsResult): string | null {
+  if (result.staleSince !== null) {
+    return `El servicio de precios del Ministerio no responde. Mostrando los últimos precios guardados en este dispositivo (${formatDate(result.staleSince)}).`
+  }
+  if (result.source === 'mirror') {
+    const when = formatDate(result.updated)
+    return `El servicio de precios del Ministerio no responde. Mostrando su última copia publicada${when ? ` (${when})` : ''}, vía ${MIRROR_ATTRIBUTION}.`
+  }
+  return null
+}
+
 export const RADIUS_OPTIONS_KM = [5, 10, 20, 30, 50] as const
 
 const FAVORITES_KEY = 'surtigo:favorites:v1'
@@ -81,6 +107,8 @@ export const useStationsStore = defineStore('stations', () => {
 
   const loading = ref(false)
   const error = ref<string | null>(null)
+  /** Aviso no bloqueante cuando se muestran precios guardados porque el Ministerio no responde. */
+  const dataNotice = ref<string | null>(null)
 
   /** Posición GPS real del usuario: solo se usa para dibujar el marcador "Tu ubicación". */
   const userLocation = ref<Coordinates | null>(null)
@@ -132,10 +160,14 @@ export const useStationsStore = defineStore('stations', () => {
   async function loadStations(): Promise<void> {
     loading.value = true
     error.value = null
+    dataNotice.value = null
     try {
-      allStations.value = await fetchAllStations()
+      const result = await fetchAllStations()
+      allStations.value = result.stations
+      dataNotice.value = buildDataNotice(result)
     } catch {
-      error.value = 'No se han podido cargar las gasolineras. Inténtalo de nuevo.'
+      error.value =
+        'El servicio de precios del Ministerio no responde ahora mismo. Inténtalo de nuevo en un rato.'
     } finally {
       loading.value = false
     }
@@ -253,7 +285,11 @@ export const useStationsStore = defineStore('stations', () => {
   const availableBrands = computed<string[]>(() => {
     const counts = new Map<string, number>()
     for (const { station } of stationsInRadius.value) {
-      counts.set(station.name, (counts.get(station.name) ?? 0) + 1)
+      // La marca explícita solo sirve si también casa con el nombre, que es sobre lo que
+      // filtra brandMatches; si no, elegirla no devolvería ninguna estación.
+      const { brand, name } = station
+      const label = brand && brandMatches(name, brand) ? brand : name
+      counts.set(label, (counts.get(label) ?? 0) + 1)
     }
     return collapseToBrandBases([...counts.keys()]).sort(
       (a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0),
@@ -404,6 +440,7 @@ export const useStationsStore = defineStore('stations', () => {
     allChargers,
     loading,
     error,
+    dataNotice,
     userLocation,
     searchCenter,
     radiusKm,
