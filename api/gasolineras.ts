@@ -242,8 +242,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     const { updated, stations } = parseMirror(await fetchText(MIRROR_URL, 'text/csv'))
     if (stations.length === 0) throw new Error('CSV sin estaciones')
 
-    // Caché corta: en cuanto el Ministerio vuelva, queremos volver a la fuente oficial.
-    res.setHeader('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=3600')
+    // Fresca poco rato para volver a la fuente oficial en cuanto se recupere, pero
+    // servible hasta 1 día mientras se revalida: así nadie espera al dominio colgado.
+    res.setHeader('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=86400')
     res.status(200).json({ updated, source: 'mirror', failures, stations: compact(stations) })
     return
   } catch (err) {
