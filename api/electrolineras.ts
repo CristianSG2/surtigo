@@ -4,7 +4,7 @@ import { SaxesParser } from 'saxes'
 /**
  * Proxy para las electrolineras de la DGT.
  *
- * El XML DATEX2 original (https://infocar.dgt.es/.../electrolineras.xml) bloquea CORS
+ * El XML DATEX2 original (https://nap.dgt.es/.../electrolineras.xml) bloquea CORS
  * para orígenes que no sean el portal de la DGT, así que no puede consumirse desde el
  * navegador. Esta función lo descarga servidor-a-servidor (donde CORS no aplica), lo
  * parsea a un JSON limpio y lo reexpone con CORS abierto.
@@ -15,7 +15,7 @@ import { SaxesParser } from 'saxes'
  */
 
 const DGT_URL =
-  'https://infocar.dgt.es/datex2/v3/miterd/EnergyInfrastructureTablePublication/electrolineras.xml'
+  'https://nap.dgt.es/datex2/v3/miterd/EnergyInfrastructureTablePublication/electrolineras.xml'
 
 interface RawConnector {
   type: string
